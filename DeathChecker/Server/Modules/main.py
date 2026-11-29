@@ -13,6 +13,7 @@ from urllib.parse import urlencode, urlsplit
 
 import requests
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -25,36 +26,6 @@ logger = logging.getLogger("echelon")
 MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
 ACTIVE_CLIENT_WINDOW = timedelta(minutes=20)
 MAX_TRACKED_CLIENTS = 100
-RELAY_RECOVERY_DIRECTORY = "CloudflareWorker"
-
-
-def _write_relay_recovery_instructions(server_directory: Path) -> Path:
-    recovery_directory = server_directory / RELAY_RECOVERY_DIRECTORY
-    readme_path = recovery_directory / "README.md"
-    recovery_directory.mkdir(parents=True, exist_ok=True)
-    if not readme_path.exists():
-        readme_path.write_text(
-            f"""# Cloudflare report relay recovery
-
-The configured report relay endpoint (`{REPORT_RELAY_URL}`) could not be reached.
-These steps apply only to the server owner:
-
-1. In Cloudflare, open **Workers & Pages** and check the `gem-death-report-relay`
-   Worker. Confirm it is deployed and its route matches
-   `deathcheck.desmond-zheng.com/__discord-relay*`.
-2. Check the Worker logs and confirm its `API_ORIGIN` variable is
-   `https://deathcheck.desmond-zheng.com`.
-3. In the Worker settings, confirm the `DISCORD_WEBHOOK_URL` secret is present.
-   Never paste the webhook URL into this folder, a `.env` file, or source control.
-4. If the Worker needs to be redeployed, use its deployed source or version
-   history in the Cloudflare dashboard. This folder intentionally contains
-   recovery instructions only, not a local copy of the deployed Worker.
-
-After correcting the Worker or its route, retry a report from the client.
-""",
-            encoding="utf-8",
-        )
-    return readme_path
 
 
 @dataclass(frozen=True)
@@ -63,6 +34,7 @@ class ClientActivity:
     client_ip: str
     last_api_called: str
     last_heartbeat_at: datetime | None
+    dead_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -72,6 +44,7 @@ class RecentClient:
     status: str
     last_api_called: str
     last_heartbeat_at: datetime
+    player_status: str = "ALIVE"
 
 
 class ClientActivityTracker:
@@ -87,6 +60,7 @@ class ClientActivityTracker:
         api_call: str,
         status_code: int,
         heartbeat: bool = False,
+        dead: bool | None = None,
         now: datetime | None = None,
     ) -> None:
         discord_id = discord_id.strip()
@@ -101,12 +75,18 @@ class ClientActivityTracker:
                 return
             if heartbeat_succeeded:
                 heartbeat_at = current
+            dead_at = previous.dead_at if previous else None
+            if dead is True:
+                dead_at = current
+            elif dead is False:
+                dead_at = None
 
             activity = ClientActivity(
                 discord_id=discord_id,
                 client_ip=client_ip,
                 last_api_called=f"{api_call} [{status_code}]",
                 last_heartbeat_at=heartbeat_at,
+                dead_at=dead_at,
             )
             self._clients[discord_id] = activity
             self._clients.move_to_end(discord_id)
@@ -132,6 +112,12 @@ class ClientActivityTracker:
                     status="Active",
                     last_api_called=activity.last_api_called,
                     last_heartbeat_at=heartbeat_at,
+                    player_status=(
+                        "DEAD"
+                        if activity.dead_at is not None
+                        and current - activity.dead_at < ACTIVE_CLIENT_WINDOW
+                        else "ALIVE"
+                    ),
                 )
             )
         return sorted(
@@ -300,12 +286,21 @@ def create_app(
             duration_ms = (time.perf_counter() - started) * 1000
             discord_id = getattr(request.state, "discord_id", None)
             if discord_id and request.url.path != "/auth/validate":
+                dead = None
+                if status_code == 200:
+                    if request.url.path == "/deathreport":
+                        dead = True
+                    elif request.url.path == "/deathcheck":
+                        state = request.query_params.get("dead")
+                        if state in ("0", "1"):
+                            dead = state == "1"
                 client_activity.record(
                     discord_id=discord_id,
                     client_ip=client_ip,
                     api_call=f"{request.method} {request.url.path}",
                     status_code=status_code,
                     heartbeat=request.url.path == "/deathcheck",
+                    dead=dead,
                 )
             logger.info(
                 "client_ip=%s method=%s path=%s status=%d duration_ms=%.1f",
@@ -357,12 +352,14 @@ def create_app(
             discord_time = _format_discord_timestamp(death_time)
             report_data = {
                 "content": (
-                    f"**Death Report**\nVictim: {victim.strip()}\n"
+                    f"**Death Report**\nVictim: <@{discord_id}>\n"
                     f"Killer: {killer.strip()}\nTime: {discord_time}"
                 ),
             }
             files = {"file": ("death_screenshot.png", image, "image/png")}
-            response = requests.post(
+            # Run off the event loop: the relay calls back into /auth/validate on this server.
+            response = await run_in_threadpool(
+                requests.post,
                 REPORT_RELAY_URL,
                 headers={"Authorization": authorization},
                 data=report_data,
@@ -371,25 +368,6 @@ def create_app(
             )
             response.raise_for_status()
             logger.info("Death report delivered through Cloudflare relay.")
-        except (requests.ConnectionError, requests.Timeout) as exc:
-            logger.error("Cloudflare report relay is unreachable (%s)", type(exc).__name__)
-            try:
-                recovery_readme = _write_relay_recovery_instructions(
-                    settings.database_path.parent
-                )
-            except OSError:
-                logger.exception("Could not write Cloudflare relay recovery instructions.")
-                detail = (
-                    "Death report relay is unreachable; recovery instructions "
-                    "could not be written"
-                )
-            else:
-                logger.error("Relay recovery instructions: %s", recovery_readme)
-                detail = (
-                    "Death report relay is unreachable; see server-side "
-                    "CloudflareWorker/README.md"
-                )
-            raise HTTPException(status_code=502, detail=detail) from exc
         except requests.RequestException as exc:
             logger.error("Cloudflare report relay failed (%s)", type(exc).__name__)
             raise HTTPException(

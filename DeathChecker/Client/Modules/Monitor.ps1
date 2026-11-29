@@ -13,6 +13,7 @@ $lastCheck = "Never"
 $lastHeartbeat = "Never"
 $gameStatus = "Unknown"
 $lastFingerprint = Get-StoredDeathFingerprint
+$deathScreenActive = $null
 $nextCheck = Get-Date
 $nextHeartbeat = Get-Date
 $heartbeatRetrySeconds = 30
@@ -92,7 +93,7 @@ function Invoke-Heartbeat {
         }
     }
 
-    $result = Send-DeathMonitorHeartbeat -ServerUrl $serverUrl -ApiKey $apiKey
+    $result = Send-DeathMonitorHeartbeat -ServerUrl $serverUrl -ApiKey $apiKey -Dead $deathScreenActive
     if ($result.StatusCode -eq 200) {
         $script:lastHeartbeat = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
         $script:nextHeartbeat = (Get-Date).Add($heartbeatInterval)
@@ -158,6 +159,7 @@ function Invoke-GameCheck {
 
         $text = Get-GameScreenshotText -ScreenshotPath $screenshotPath
         if (-not (Test-DeathScreen -OcrText $text -Keywords @($Config.deathKeywords))) {
+            $script:deathScreenActive = $false
             if ($lastFingerprint) {
                 Clear-DeathFingerprint
                 $script:lastFingerprint = $null
@@ -166,6 +168,7 @@ function Invoke-GameCheck {
             Write-Status "No death-screen marker detected."
             return
         }
+        $script:deathScreenActive = $true
         $report = ConvertFrom-DeathScreenText `
             -Text $text `
             -FieldLabels $Config.fieldLabels `

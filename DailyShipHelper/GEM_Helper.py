@@ -24,6 +24,8 @@ MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
 MOUSEEVENTF_WHEEL = 0x0800
 WHEEL_DELTA = 120
+MAPVK_VK_TO_VSC = 0
+DPI_AWARENESS_PER_MONITOR_V2 = ctypes.c_void_p(-4)
 
 
 class AutomationError(RuntimeError):
@@ -95,6 +97,10 @@ if os.name == "nt":
     _user32.SetForegroundWindow.restype = wintypes.BOOL
     _user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
     _user32.SetCursorPos.restype = wintypes.BOOL
+    _user32.MapVirtualKeyW.argtypes = [wintypes.UINT, wintypes.UINT]
+    _user32.MapVirtualKeyW.restype = wintypes.UINT
+    _user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    _user32.SetProcessDpiAwarenessContext.restype = wintypes.BOOL
     _user32.keybd_event.argtypes = [
         wintypes.BYTE,
         wintypes.BYTE,
@@ -259,7 +265,6 @@ class GameAutomation:
     def wait_for_active(self) -> None:
         waiting_message_shown = False
         while not self.is_active():
-            self.activate()
             if not waiting_message_shown:
                 print("Automation paused - waiting for Granado Espada...")
                 waiting_message_shown = True
@@ -279,12 +284,16 @@ class GameAutomation:
 
     def send_key(self, virtual_key: int) -> None:
         self.wait_for_active()
-        _user32.keybd_event(virtual_key, 0, 0, 0)
-        _user32.keybd_event(virtual_key, 0, KEYEVENTF_KEYUP, 0)
+        scan_code = _user32.MapVirtualKeyW(virtual_key, MAPVK_VK_TO_VSC)
+        _user32.keybd_event(virtual_key, scan_code, 0, 0)
+        time.sleep(0.03)
+        _user32.keybd_event(virtual_key, scan_code, KEYEVENTF_KEYUP, 0)
+        time.sleep(0.03)
 
     def scroll_up(self) -> None:
         self.wait_for_active()
         _user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, WHEEL_DELTA, 0)
+        time.sleep(0.01)
 
     def move_mouse(self, x: int, y: int) -> None:
         self.wait_for_active()
@@ -293,8 +302,11 @@ class GameAutomation:
 
     def click(self, x: int, y: int) -> None:
         self.move_mouse(x, y)
+        time.sleep(0.05)
         _user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+        time.sleep(0.03)
         _user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+        time.sleep(0.03)
 
 
 class GameOCR:
@@ -340,6 +352,8 @@ class GameOCR:
             finally:
                 output_path.unlink(missing_ok=True)
 
+            if output.startswith("OCR_ERROR:"):
+                raise AutomationError(f"OCR failed: {output}")
             if output == "OCR_INACTIVE" or not was_game_active:
                 continue
             if not self.automation.is_active():
@@ -350,8 +364,6 @@ class GameOCR:
                 return output
             if output == "NOT_FOUND":
                 return [] if return_all_matches else None
-            if output.startswith("OCR_ERROR:"):
-                raise AutomationError(f"OCR failed: {output}")
 
             matches = [self._parse_bounds(line) for line in output.splitlines()]
             if return_all_matches:
@@ -702,6 +714,10 @@ def main(argv: list[str] | None = None) -> int:
         ) from exc
     if batch_number not in (1, 2):
         raise AutomationError(f"Unknown batch number: {batch_number}")
+
+    # AutoHotkey v2 is per-monitor DPI aware; match it so OCR pixels equal cursor pixels.
+    _require_windows()
+    _user32.SetProcessDpiAwarenessContext(DPI_AWARENESS_PER_MONITOR_V2)
 
     window = find_game_window()
     automation = GameAutomation(window)

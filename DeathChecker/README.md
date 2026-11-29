@@ -1,81 +1,49 @@
-# DeathChecker client
+# DeathChecker
 
-DeathChecker watches Granado Espada M for a death screen, reads its details with
-Windows OCR, and sends a report to the configured DeathChecker service. The
-service only accepts IDs that its operator has authorized.
+DeathChecker watches Granado Espada M for the death screen and posts a report
+with a screenshot to Discord, so you can be notified when your character dies.
 
-## Important: authorization before first use
+## Before you start
 
-Before using `DeathCheckerClient.exe`, contact me with your 17- to 20-digit
-Discord user ID and wait for me to confirm that it has been authorized. The
-client cannot self-register; first use will fail until I add your ID to the
-service.
+You must be whitelisted. Message me on Discord with your Discord user ID
+(17-20 digits) and wait for my confirmation before using the client.
 
 ## Requirements
 
-- Windows 10 or later
-- PowerShell 7 or later installed and available on `PATH`
-- Granado Espada M
-- The Windows OCR recognizer for English (`en-US`)
-- Internet access to the DeathChecker service
-- A Discord user ID authorized by me before first use
-- Administrator permission when prompted
+- Windows 11
+- [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)
+  or later
+- Windows OCR for English (`en-US`)
+- Granado Espada M, running and visible
+- Administrator permission (you will be prompted)
 
-Python is not required for DeathCheckerClient. The service URL is built into
-the client. You do not need to configure a Discord webhook, server, database,
-or Cloudflare account.
+## Setup
 
-## Download
+1. Download `DeathCheckerClient.exe` from the
+   [latest release](https://github.com/desmondogazebo/GEM_boat_automation/releases/latest).
+2. Run it once. It creates `config.json` beside the exe and exits.
+3. Edit `config.json` with your Discord ID and how often to check:
 
-Download `DeathCheckerClient.exe` from the
-[latest release](https://github.com/desmondogazebo/GEM_boat_automation/releases/latest).
-The release also includes DailyShipHelper; their prerequisites are different.
+   ```json
+   {
+     "monitorIntervalMinutes": 30,
+     "discordId": "123456789012345678"
+   }
+   ```
 
-## Build the client
+4. Run it again and accept the administrator prompt. Keep the game running.
+   Press `P` to pause or resume and `Q` to quit.
 
-To build the client yourself, run from PowerShell 7 in the `DeathChecker`
-directory:
+## Privacy
 
-```powershell
-Set-Location .\Client
-.\BuildClientExe.ps1
-```
+The server only receives your IP address and Discord ID, plus the report and
+screenshot when you die. Your API key is stored encrypted under your Windows
+profile, and screenshots are deleted after each check.
 
-The executable is created at `Client\dist\DeathCheckerClient.exe`. The build
-requires the Windows .NET Framework C# compiler.
+## Troubleshooting
 
-## First launch
-
-Launch `DeathCheckerClient.exe` once. It creates a `config.json` beside the
-executable and exits. Edit that file with your authorized ID and desired
-monitoring interval:
-
-```json
-{
-  "monitorIntervalMinutes": 30,
-  "discordId": "123456789012345678"
-}
-```
-
-Only after I confirm your ID is authorized, launch the executable again and
-approve the Windows administrator prompt. Keep Granado Espada M running. Press
-`P` to pause or resume monitoring and `Q` to quit.
-
-The client captures the game window only. It checks for the `Resurrect at
-Monument` death-screen marker; if OCR cannot read a report field, that field is
-sent empty. Verify the game window and OCR language are working before relying
-on notifications.
-
-## Privacy and troubleshooting
-
-- `config.json` is stored beside the executable and contains only the Discord
-  ID and monitoring interval.
-- The API key is protected with Windows DPAPI under your Windows profile.
-- Temporary screenshots are removed after each check. A successful report is
-  remembered so the same death screen is not reported repeatedly.
-- If authentication fails, confirm the Discord ID is correct and contact me
-  to verify that it has been authorized.
-- If OCR cannot read the game, confirm the English Windows OCR language
-  feature is installed and the game is visible.
-- If the service is unreachable, check your internet connection and try again
-  later or contact the service operator.
+- **Authentication fails:** check your Discord ID, then message me on Discord to
+  confirm you are whitelisted.
+- **OCR cannot read the game:** make sure the English Windows OCR language is
+  installed and the game window is visible.
+- **Service unavailable:** message me on Discord.

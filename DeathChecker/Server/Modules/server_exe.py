@@ -34,6 +34,7 @@ class ClientDashboard:
         table.add_column("Discord ID", no_wrap=True)
         table.add_column("IP", no_wrap=True)
         table.add_column("Status", no_wrap=True)
+        table.add_column("Player", no_wrap=True)
         table.add_column("Last API called", overflow="ellipsis")
 
         clients = self._activity.recent_clients()
@@ -43,10 +44,14 @@ class ClientDashboard:
                     client.discord_id,
                     client.client_ip,
                     self._status_text(client),
+                    Text(
+                        client.player_status,
+                        style="red" if client.player_status == "DEAD" else "green",
+                    ),
                     client.last_api_called,
                 )
         else:
-            table.add_row("-", "-", "Waiting", "No heartbeat clients yet")
+            table.add_row("-", "-", "Waiting", "-", "No heartbeat clients yet")
 
         return Group(
             table,
