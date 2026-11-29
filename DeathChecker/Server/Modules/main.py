@@ -135,10 +135,12 @@ class ClientActivityTracker:
             del self._clients[discord_id]
 
 
-def _format_discord_timestamp(value: str, *, now: datetime | None = None) -> str:
+def _format_discord_timestamp(
+    value: str, *, now: datetime | None = None
+) -> str | None:
     match = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*", value)
     if not match:
-        return value
+        return None
 
     month, day, hour, minute = (int(part) for part in match.groups())
     current = now or datetime.now()
@@ -153,7 +155,7 @@ def _format_discord_timestamp(value: str, *, now: datetime | None = None) -> str
         candidates.append((abs(timestamp - current_epoch), timestamp))
 
     if not candidates:
-        return value
+        return None
     return f"<t:{min(candidates)[1]}:F>"
 
 
@@ -350,12 +352,13 @@ def create_app(
         try:
             authorization = request.headers["Authorization"]
             discord_time = _format_discord_timestamp(death_time)
-            report_data = {
-                "content": (
-                    f"**Death Report**\nVictim: <@{discord_id}>\n"
-                    f"Killer: {killer.strip()}\nTime: {discord_time}"
-                ),
-            }
+            content = (
+                f"**Death Report**\nVictim: <@{discord_id}>\n"
+                f"Killer: {killer.strip()}"
+            )
+            if discord_time:
+                content += f"\nTime: {discord_time}"
+            report_data = {"content": content}
             files = {"file": ("death_screenshot.png", image, "image/png")}
             # Run off the event loop: the relay calls back into /auth/validate on this server.
             response = await run_in_threadpool(

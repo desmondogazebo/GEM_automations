@@ -159,6 +159,11 @@ function Invoke-GameCheck {
 
         $text = Get-GameScreenshotText -ScreenshotPath $screenshotPath
         if (-not (Test-DeathScreen -OcrText $text -Keywords @($Config.deathKeywords))) {
+            if ($text.IndexOf("Resurrect", [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $script:deathScreenActive = [bool]$lastFingerprint
+                Write-Status "Resurrect text still on screen; keeping the current death state."
+                return
+            }
             $script:deathScreenActive = $false
             if ($lastFingerprint) {
                 Clear-DeathFingerprint
@@ -175,8 +180,8 @@ function Invoke-GameCheck {
             -DiscordId ([string]$Config.discordId)
 
         $fingerprint = Get-DeathFingerprint -Report $report
-        if ($fingerprint -eq $lastFingerprint) {
-            Write-Status "This death report was already submitted; skipping duplicate."
+        if ($lastFingerprint) {
+            Write-Status "This death was already reported; waiting for the death screen to clear."
             return
         }
         Write-Status "Confirmed death detected; uploading screenshot and report."
