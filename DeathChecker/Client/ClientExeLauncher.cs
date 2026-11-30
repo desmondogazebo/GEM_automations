@@ -33,6 +33,15 @@ internal static class ClientExeLauncher
             Directory.CreateDirectory(clientDirectory);
             ExtractBundle(clientDirectory);
 
+            string pwshPath = EnsurePwsh();
+            if (pwshPath == null)
+            {
+                Console.Error.WriteLine("PowerShell 7 could not be installed.");
+                Console.Error.WriteLine("Install PowerShell 7, then launch DeathChecker again.");
+                WaitForKey();
+                return 1;
+            }
+
             string configPath = Path.Combine(executableDirectory, "config.json");
             RemoveLegacyConfiguration(clientDirectory, localAppData, configPath);
             if (!File.Exists(configPath))
@@ -43,14 +52,6 @@ internal static class ClientExeLauncher
                 Console.WriteLine("Set discordId and monitorIntervalMinutes, then launch this executable again.");
                 WaitForKey();
                 return 0;
-            }
-
-            string pwshPath = FindPwsh();
-            if (pwshPath == null)
-            {
-                Console.Error.WriteLine("PowerShell 7 or later (pwsh.exe) is required.");
-                WaitForKey();
-                return 1;
             }
 
             string runtimePath = Path.Combine(clientDirectory, "ClientRuntime.ps1");
@@ -143,7 +144,134 @@ internal static class ClientExeLauncher
             if (File.Exists(candidate))
                 return candidate;
         }
+
+        string[] candidates = new string[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "PowerShell", "7", "pwsh.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                "PowerShell", "7", "pwsh.exe")
+        };
+        foreach (string candidate in candidates)
+        {
+            if (candidate != null && File.Exists(candidate))
+                return candidate;
+        }
         return null;
+    }
+
+    private static string EnsurePwsh()
+    {
+        string pwshPath = FindPwsh();
+        if (pwshPath != null)
+            return pwshPath;
+
+        Console.WriteLine("PowerShell 7 was not found. Installing it...");
+
+        string wingetPath = FindWinGet();
+        if (wingetPath == null)
+        {
+            Console.WriteLine("WinGet was not found. Installing WinGet/App Installer...");
+            InstallWinGet();
+            wingetPath = FindWinGet();
+        }
+
+        if (wingetPath == null)
+        {
+            Console.Error.WriteLine("WinGet is unavailable on this system.");
+            return null;
+        }
+
+        int wingetExitCode = RunProcess(
+            wingetPath,
+            "install --exact --id Microsoft.PowerShell --source winget --scope machine " +
+            "--accept-package-agreements --accept-source-agreements --disable-interactivity",
+            null);
+        if (wingetExitCode != 0)
+        {
+            Console.Error.WriteLine("WinGet could not install PowerShell 7 (exit code " +
+                wingetExitCode + ").");
+            return null;
+        }
+
+        pwshPath = FindPwsh();
+        if (pwshPath == null)
+        {
+            for (int attempt = 0; attempt < 10 && pwshPath == null; attempt++)
+            {
+                System.Threading.Thread.Sleep(1000);
+                pwshPath = FindPwsh();
+            }
+        }
+        return pwshPath;
+    }
+
+    private static string FindWinGet()
+    {
+        string localAppData = Environment.GetFolderPath(
+            Environment.SpecialFolder.LocalApplicationData);
+        string[] candidates = new string[] {
+            Path.Combine(localAppData, "Microsoft", "WindowsApps", "winget.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                "System32", "winget.exe")
+        };
+        foreach (string candidate in candidates)
+        {
+            if (candidate != null && File.Exists(candidate))
+                return candidate;
+        }
+
+        string path = Environment.GetEnvironmentVariable("PATH") ?? String.Empty;
+        foreach (string directory in path.Split(Path.PathSeparator))
+        {
+            string candidate = Path.Combine(directory.Trim('"'), "winget.exe");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+        return null;
+    }
+
+    private static bool InstallWinGet()
+    {
+        string windowsPowerShell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (!File.Exists(windowsPowerShell))
+            return false;
+
+        string command =
+            "$ErrorActionPreference='Stop'; " +
+            "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; " +
+            "$package=Join-Path $env:TEMP 'Microsoft.DesktopAppInstaller.msixbundle'; " +
+            "Invoke-WebRequest 'https://aka.ms/getwinget' -OutFile $package; " +
+            "Add-AppxPackage -Path $package; " +
+            "Remove-Item $package -Force";
+        RunProcess(windowsPowerShell,
+            "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command " +
+            "\"" + command.Replace("\"", "\\\"") + "\"",
+            null);
+
+        for (int attempt = 0; attempt < 10; attempt++)
+        {
+            System.Threading.Thread.Sleep(1000);
+            if (FindWinGet() != null)
+                return true;
+        }
+        return false;
+    }
+
+    private static int RunProcess(string fileName, string arguments, string workingDirectory)
+    {
+        ProcessStartInfo startInfo = new ProcessStartInfo();
+        startInfo.FileName = fileName;
+        startInfo.Arguments = arguments;
+        if (!String.IsNullOrEmpty(workingDirectory))
+            startInfo.WorkingDirectory = workingDirectory;
+        startInfo.UseShellExecute = false;
+        using (Process process = Process.Start(startInfo))
+        {
+            process.WaitForExit();
+            return process.ExitCode;
+        }
     }
 
     private static string QuoteArgument(string value)

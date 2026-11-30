@@ -7,7 +7,8 @@ in version-tagged releases. Their prerequisites differ:
 
 Monitors the game for the death screen and posts a report with a screenshot to Discord.
 Message me on Discord with your Discord user ID and wait to be whitelisted **before first use**.
-Requires Windows 11, PowerShell 7 or later, English (en-US) Windows OCR, and administrator permission.
+Requires Windows 11, English (en-US) Windows OCR, and administrator permission.
+The launcher installs PowerShell 7 automatically when it is missing.
 Setup and troubleshooting are in [DeathChecker/README.md](./DeathChecker/README.md).
 
 ## DailyShipHelper

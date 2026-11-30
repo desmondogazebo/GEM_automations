@@ -11,8 +11,7 @@ You must be whitelisted. Message me on Discord with your Discord user ID
 ## Requirements
 
 - Windows 11
-- [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)
-  or later
+- PowerShell 7 or later (the launcher installs it automatically when needed)
 - Windows OCR for English (`en-US`)
 - Granado Espada M, running and visible
 - Administrator permission (you will be prompted)

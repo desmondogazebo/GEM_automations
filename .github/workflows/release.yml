@@ -31,7 +31,7 @@ jobs:
             ''
             '**DeathCheckerClient.exe**'
             '- Message me on Discord with your Discord user ID and wait to be whitelisted before first use.'
-            '- Requires Windows 11, PowerShell 7 or later, English (en-US) Windows OCR, Granado Espada M running, and administrator permission.'
+            '- Requires Windows 11, English (en-US) Windows OCR, Granado Espada M running, and administrator permission. The launcher installs PowerShell 7 automatically when it is missing.'
             ''
             '**DailyShipHelper.exe**'
             '- Requires Windows 10 or later, Granado Espada M, Windows OCR, and Python 3.11 or later available through `py.exe` or `python.exe` on PATH for first-run `.venv` creation.'
