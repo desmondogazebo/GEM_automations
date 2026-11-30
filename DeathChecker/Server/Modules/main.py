@@ -45,6 +45,7 @@ class RecentClient:
     last_api_called: str
     last_heartbeat_at: datetime
     player_status: str = "ALIVE"
+    dead_at: datetime | None = None
 
 
 class ClientActivityTracker:
@@ -76,7 +77,7 @@ class ClientActivityTracker:
             if heartbeat_succeeded:
                 heartbeat_at = current
             dead_at = previous.dead_at if previous else None
-            if dead is True:
+            if dead is True and dead_at is None:
                 dead_at = current
             elif dead is False:
                 dead_at = None
@@ -117,6 +118,12 @@ class ClientActivityTracker:
                         if activity.dead_at is not None
                         and current - activity.dead_at < ACTIVE_CLIENT_WINDOW
                         else "ALIVE"
+                    ),
+                    dead_at=(
+                        activity.dead_at
+                        if activity.dead_at is not None
+                        and current - activity.dead_at < ACTIVE_CLIENT_WINDOW
+                        else None
                     ),
                 )
             )

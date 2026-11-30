@@ -44,10 +44,7 @@ class ClientDashboard:
                     client.discord_id,
                     client.client_ip,
                     self._status_text(client),
-                    Text(
-                        client.player_status,
-                        style="red" if client.player_status == "DEAD" else "green",
-                    ),
+                    self._player_text(client),
                     client.last_api_called,
                 )
         else:
@@ -70,11 +67,27 @@ class ClientDashboard:
         elapsed_seconds = max(
             0, int(current_time - client.last_heartbeat_at.timestamp())
         )
-        minutes, seconds = divmod(elapsed_seconds, 60)
-        elapsed = (
-            f"{minutes}m {seconds:02d}s ago" if minutes else f"{seconds}s ago"
-        )
+        elapsed = ClientDashboard._format_elapsed(elapsed_seconds)
         return Text(f"{client.status} ({elapsed})", style=style)
+
+    @staticmethod
+    def _player_text(client: RecentClient, now: float | None = None) -> Text:
+        if client.player_status != "DEAD" or client.dead_at is None:
+            return Text("ALIVE", style="green")
+        current_time = time.time() if now is None else now
+        elapsed_seconds = max(0, int(current_time - client.dead_at.timestamp()))
+        elapsed = ClientDashboard._format_elapsed(elapsed_seconds)
+        return Text(f"DEAD ({elapsed})", style="red")
+
+    @staticmethod
+    def _format_elapsed(elapsed_seconds: int) -> str:
+        minutes, seconds = divmod(elapsed_seconds, 60)
+        if minutes:
+            hours, remaining_minutes = divmod(minutes, 60)
+            if hours:
+                return f"{hours}h {remaining_minutes}m ago"
+            return f"{minutes}m {seconds:02d}s ago"
+        return f"{elapsed_seconds}s ago"
 
 
 class CloudflareTunnel:
