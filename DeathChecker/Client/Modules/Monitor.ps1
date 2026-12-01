@@ -16,6 +16,7 @@ $lastFingerprint = Get-StoredDeathFingerprint
 $deathScreenActive = $null
 $nextCheck = Get-Date
 $nextHeartbeat = Get-Date
+$gameClientClosed = $false
 $heartbeatRetrySeconds = 30
 $recentLogs = [Collections.Generic.List[string]]::new()
 $maxLogLines = 8
@@ -43,7 +44,9 @@ function Write-Status {
 }
 
 function Update-GameWindowSize {
-    $process = Get-GameWindow -ProcessNames @($Config.gameProcessNames)
+    $process = Get-GameWindow `
+        -ProcessNames @($Config.gameProcessNames) `
+        -Executable ([string]$Config.gameExecutable)
     if (-not $process) {
         $script:gameStatus = "Not running"
         return
@@ -135,10 +138,13 @@ function Invoke-Heartbeat {
 function Invoke-GameCheck {
     $script:lastCheck = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     $script:nextCheck = (Get-Date).Add($monitorInterval)
-    $process = Get-GameWindow -ProcessNames @($Config.gameProcessNames)
+    $process = Get-GameWindow `
+        -ProcessNames @($Config.gameProcessNames) `
+        -Executable ([string]$Config.gameExecutable)
     if (-not $process) {
         $script:gameStatus = "Not running"
-        Write-Status "GE M game window not found."
+        $script:gameClientClosed = $true
+        Write-Status "GE M game executable not found; closing DeathChecker."
         return
     }
     $script:gameStatus = "Connected ($($process.ProcessName))"
@@ -236,12 +242,28 @@ while ($true) {
         }
     }
 
+    $gameProcess = Get-GameWindow `
+        -ProcessNames @($Config.gameProcessNames) `
+        -Executable ([string]$Config.gameExecutable)
+    if (-not $gameProcess) {
+        $script:gameStatus = "Not running"
+        $script:gameClientClosed = $true
+        Write-Status "The configured GE M executable is no longer running; closing DeathChecker."
+        Start-Sleep -Seconds 5
+        break
+    }
+
     $now = Get-Date
     if ($now -ge $nextHeartbeat) {
         Invoke-Heartbeat
     }
     if (-not $paused -and $now -ge $nextCheck) {
         Invoke-GameCheck
+        if ($gameClientClosed) {
+            Write-Status "The configured GE M executable is no longer running."
+            Start-Sleep -Seconds 5
+            break
+        }
     }
     Start-Sleep -Seconds 1
 }

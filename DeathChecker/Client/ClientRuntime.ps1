@@ -55,16 +55,19 @@ if ([double]::IsNaN($monitorIntervalMinutes) -or
     $monitorIntervalMinutes -le 0) {
     throw "monitorIntervalMinutes must be a positive number."
 }
-$allowedConfigProperties = @("monitorIntervalMinutes", "discordId")
+$gameExecutable = ([string]$loadedConfig.gameExecutable).Trim()
+$allowedConfigProperties = @("monitorIntervalMinutes", "discordId", "gameExecutable")
 $configNeedsSave = @(Compare-Object @($loadedConfig.PSObject.Properties.Name) $allowedConfigProperties).Count -gt 0
 if ($null -eq $loadedConfig.monitorIntervalMinutes -or
     [double]$loadedConfig.monitorIntervalMinutes -ne $monitorIntervalMinutes -or
-    ([string]$loadedConfig.discordId).Trim() -cne $discordId) {
+    ([string]$loadedConfig.discordId).Trim() -cne $discordId -or
+    ([string]$loadedConfig.gameExecutable).Trim() -cne $gameExecutable) {
     $configNeedsSave = $true
 }
 $config = [pscustomobject][ordered]@{
     monitorIntervalMinutes = $monitorIntervalMinutes
     discordId = $discordId
+    gameExecutable = $gameExecutable
 }
 if ($configNeedsSave) {
     $config | ConvertTo-Json |
@@ -110,6 +113,7 @@ Import-Module (Join-Path $moduleDirectory "Reporter.psm1") -Force
 $clientSettings = [pscustomobject]@{
     serverUrl = $serverUrl
     discordId = $discordId
+    gameExecutable = $gameExecutable
     gameProcessNames = @("Granado Espada M", "GranadoEspadaM")
     deathScreenCrop = $null
     monitorIntervalMinutes = $config.monitorIntervalMinutes

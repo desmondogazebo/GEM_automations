@@ -11,7 +11,8 @@ internal static class ClientExeLauncher
     private const string DefaultConfigJson =
         "{\r\n" +
         "  \"monitorIntervalMinutes\": 30,\r\n" +
-        "  \"discordId\": \"\"\r\n" +
+        "  \"discordId\": \"\",\r\n" +
+        "  \"gameExecutable\": \"\"\r\n" +
         "}\r\n";
 
     private static int Main()

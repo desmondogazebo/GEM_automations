@@ -26,9 +26,14 @@ You must be whitelisted. Message me on Discord with your Discord user ID
    ```json
    {
      "monitorIntervalMinutes": 30,
-     "discordId": "123456789012345678"
+     "discordId": "123456789012345678",
+     "gameExecutable": ""
    }
    ```
+
+   `gameExecutable` is optional. Leave it empty to detect the normal GE M
+   process names, or set it to a process name such as `GranadoEspadaM` or the
+   full path to the game executable.
 
 4. Run it again and accept the administrator prompt. Keep the game running.
    Press `P` to pause or resume and `Q` to quit.
