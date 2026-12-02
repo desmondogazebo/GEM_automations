@@ -13,6 +13,8 @@ from ctypes import wintypes
 
 GAME_EXE = "GRANADO ESPADA M.exe"
 OCR_TIMEOUT_SECONDS = 60
+OCR_STABILIZATION_SECONDS = 0.15
+OCR_STABLE_BOUNDS_TOLERANCE = 12
 DEFAULT_IDLE_TIMEOUT_SECONDS = 300
 CONFIRM_OFFSET_X = 290
 CREATE_NO_WINDOW = 0x08000000
@@ -366,6 +368,43 @@ class GameOCR:
                 return [] if return_all_matches else None
 
             matches = [self._parse_bounds(line) for line in output.splitlines()]
+            if matches:
+                time.sleep(OCR_STABILIZATION_SECONDS)
+                if not self.automation.is_active():
+                    continue
+                stable_output_path = Path(tempfile.gettempdir()) / (
+                    f"DailyShipHelper-OCR-stable-{os.getpid()}-{time.time_ns()}.txt"
+                )
+                try:
+                    self._run_ocr(
+                        stable_output_path,
+                        monitor,
+                        target_text,
+                        target_index,
+                        return_all_matches,
+                        exact_match_only,
+                    )
+                    stable_output = stable_output_path.read_text(
+                        encoding="utf-8-sig"
+                    ).strip()
+                finally:
+                    stable_output_path.unlink(missing_ok=True)
+
+                if stable_output.startswith("OCR_ERROR:") or stable_output in (
+                    "OCR_INACTIVE",
+                    "NOT_FOUND",
+                ):
+                    continue
+
+                stable_matches = [
+                    self._parse_bounds(line)
+                    for line in stable_output.splitlines()
+                ]
+                if not stable_matches:
+                    continue
+                if not self._bounds_results_stable(matches, stable_matches):
+                    continue
+                matches = stable_matches
             if return_all_matches:
                 return matches
             if len(matches) != 1:
@@ -434,6 +473,25 @@ class GameOCR:
             detail = error_output or result.stderr.strip() or "unknown OCR error"
             if not detail.startswith("OCR_INACTIVE"):
                 raise AutomationError(f"OCR failed: {detail}")
+
+    @staticmethod
+    def _bounds_results_stable(
+        first: list[Bounds], second: list[Bounds]
+    ) -> bool:
+        if len(first) != len(second):
+            return False
+        first_sorted = sorted(first, key=lambda bounds: (bounds.y, bounds.x))
+        second_sorted = sorted(second, key=lambda bounds: (bounds.y, bounds.x))
+        tolerance = OCR_STABLE_BOUNDS_TOLERANCE
+        for left, right in zip(first_sorted, second_sorted):
+            if (
+                abs(left.x - right.x) > tolerance
+                or abs(left.y - right.y) > tolerance
+                or abs(left.width - right.width) > tolerance
+                or abs(left.height - right.height) > tolerance
+            ):
+                return False
+        return True
 
     @staticmethod
     def _parse_bounds(value: str) -> Bounds:
