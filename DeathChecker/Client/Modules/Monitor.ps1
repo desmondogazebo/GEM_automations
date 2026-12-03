@@ -231,7 +231,7 @@ while ($true) {
         $key = [Console]::ReadKey($true).Key
         if ($key -eq [ConsoleKey]::Q) {
             Write-Status "Client stopping; heartbeat will stop."
-            break
+            exit 0
         }
         if ($key -eq [ConsoleKey]::P) {
             $paused = -not $paused

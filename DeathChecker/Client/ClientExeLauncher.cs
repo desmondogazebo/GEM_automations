@@ -58,7 +58,7 @@ internal static class ClientExeLauncher
             string runtimePath = Path.Combine(clientDirectory, "ClientRuntime.ps1");
             ProcessStartInfo startInfo = new ProcessStartInfo();
             startInfo.FileName = pwshPath;
-            startInfo.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -NoExit -File " +
+            startInfo.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File " +
                 QuoteArgument(runtimePath) + " -ConfigPath " + QuoteArgument(configPath);
             startInfo.WorkingDirectory = clientDirectory;
             startInfo.UseShellExecute = false;
